@@ -1277,7 +1277,18 @@ export default function BatterijCalculator() {
         return sum + r.injectieOriginal * getTariefVoorJaar(injectieTarief, jaar);
       }, 0);
       scenario1.nettoKosten = scenario1.totalCostAfname - scenario1.totalRevenueInjectie;
+      
+      // ZELFCONSUMPTIE = PV die direct verbruikt wordt / PV totaal
+      // Dit is HETZELFDE voor alle scenarios - de batterij verandert dit niet!
+      // Eigenverbruik PV = PV productie - Injectie (wat niet naar net ging)
       scenario1.zelfconsumptiegraad = scenario1.totalPVKwh > 0 ? (scenario1.eigenverbruikKwh / scenario1.totalPVKwh * 100) : 0;
+      
+      // ZELFVOORZIENINGSGRAAD = Eigen energie / Totaal verbruik
+      // Dit verandert WEL met batterij (je haalt minder van net)
+      // Eigen energie = PV direct verbruikt + uit batterij = Totaal verbruik - Afname net
+      scenario1.zelfvoorzieningsgraad = scenario1.totalVerbruikKwh > 0 ? 
+        ((scenario1.totalVerbruikKwh - scenario1.totalAfnameKwh) / scenario1.totalVerbruikKwh * 100) : 0;
+      
       scenario1.avgMarketPrice = energyProfile.reduce((sum, r) => sum + r.marketPrice, 0) / energyProfile.length;
       
       // Scenario 2
@@ -1292,11 +1303,13 @@ export default function BatterijCalculator() {
         indexatiePercentage: jaarlijkseIndexatie
       });
       
-      // Zelfconsumptie = PV die NIET geïnjecteerd wordt (direct verbruikt of in batterij)
-      // Voor scenario 2 (dom): PV gebruikt = PV totaal - wat nog naar net gaat (excl. arbitrage uit batterij)
-      // Maar de "domme" batterij doet geen arbitrage, dus injectie = alleen PV overschot
-      const scenario2PVUsed = Math.max(0, scenario1.totalPVKwh - scenario2.totalInjectieKwh);
-      scenario2.zelfconsumptiegraad = scenario1.totalPVKwh > 0 ? (scenario2PVUsed / scenario1.totalPVKwh * 100) : 0;
+      // Zelfconsumptie blijft HETZELFDE als scenario 1 (batterij verandert PV direct verbruik niet)
+      scenario2.zelfconsumptiegraad = scenario1.zelfconsumptiegraad;
+      
+      // Zelfvoorzieningsgraad = hoeveel van verbruik komt NIET van net
+      // Met batterij: meer eigen energie, minder van net
+      scenario2.zelfvoorzieningsgraad = scenario1.totalVerbruikKwh > 0 ?
+        ((scenario1.totalVerbruikKwh - scenario2.totalAfnameKwh) / scenario1.totalVerbruikKwh * 100) : 0;
       
       // Scenario 3
       const scenario3 = simulateSmartBattery(energyProfile, {
@@ -1307,11 +1320,12 @@ export default function BatterijCalculator() {
         indexatiePercentage: jaarlijkseIndexatie
       });
       
-      // Voor scenario 3 (slim): injectie bevat ook arbitrage (verkoop uit batterij)
-      // Zelfconsumptie = PV - (injectie - arbitrage) = PV die niet als PV-overschot naar net ging
-      const pvInjectieSlim = scenario3.totalInjectieKwh - (scenario3.totalArbitrageKwh || 0);
-      const scenario3PVUsed = Math.max(0, scenario1.totalPVKwh - pvInjectieSlim);
-      scenario3.zelfconsumptiegraad = scenario1.totalPVKwh > 0 ? (scenario3PVUsed / scenario1.totalPVKwh * 100) : 0;
+      // Zelfconsumptie blijft HETZELFDE als scenario 1
+      scenario3.zelfconsumptiegraad = scenario1.zelfconsumptiegraad;
+      
+      // Zelfvoorzieningsgraad
+      scenario3.zelfvoorzieningsgraad = scenario1.totalVerbruikKwh > 0 ?
+        ((scenario1.totalVerbruikKwh - scenario3.totalAfnameKwh) / scenario1.totalVerbruikKwh * 100) : 0;
       
       // Huidige besparingen (met indexatie van geselecteerd jaar)
       const savingsVsNoBattery2 = scenario1.nettoKosten - scenario2.nettoKosten;
@@ -1989,7 +2003,7 @@ export default function BatterijCalculator() {
                 <div style={{fontSize:'0.875rem',color:'#94a3b8'}}>
                   <div style={styles.statRow}><span>Afname</span><span>{formatNumber(results.scenario1.totalAfnameKwh)} kWh</span></div>
                   <div style={styles.statRow}><span>Injectie</span><span>{formatNumber(results.scenario1.totalInjectieKwh)} kWh</span></div>
-                  <div style={styles.statRow}><span>Zelfconsumptie</span><span>{formatNumber(results.scenario1.zelfconsumptiegraad, 1)}%</span></div>
+                  <div style={styles.statRow}><span>Zelfvoorziening</span><span>{formatNumber(results.scenario1.zelfvoorzieningsgraad, 1)}%</span></div>
                 </div>
               </div>
               
@@ -2000,7 +2014,7 @@ export default function BatterijCalculator() {
                 <div style={{fontSize:'0.875rem',color:'#94a3b8'}}>
                   <div style={styles.statRow}><span>Afname</span><span>{formatNumber(results.scenario2.totalAfnameKwh)} kWh</span></div>
                   <div style={styles.statRow}><span>Injectie</span><span>{formatNumber(results.scenario2.totalInjectieKwh)} kWh</span></div>
-                  <div style={styles.statRow}><span>Zelfconsumptie</span><span>{formatNumber(results.scenario2.zelfconsumptiegraad, 1)}%</span></div>
+                  <div style={styles.statRow}><span>Zelfvoorziening</span><span>{formatNumber(results.scenario2.zelfvoorzieningsgraad, 1)}%</span></div>
                   <div style={{...styles.statRow, color:'#6ee7b7'}}><span>Besparing/jaar</span><span>{formatCurrency(results.scenario2.savingsVsNoBattery)}</span></div>
                   <div style={styles.statRow}><span>Terugverdientijd</span><span>{results.scenario2.paybackYears === Infinity ? '∞' : formatNumber(results.scenario2.paybackYears, 1) + ' jaar'}</span></div>
                 </div>
@@ -2014,7 +2028,7 @@ export default function BatterijCalculator() {
                 <div style={{fontSize:'0.875rem',color:'#94a3b8'}}>
                   <div style={styles.statRow}><span>Afname</span><span>{formatNumber(results.scenario3.totalAfnameKwh)} kWh</span></div>
                   <div style={styles.statRow}><span>Injectie</span><span>{formatNumber(results.scenario3.totalInjectieKwh)} kWh</span></div>
-                  <div style={styles.statRow}><span>Zelfconsumptie</span><span>{formatNumber(results.scenario3.zelfconsumptiegraad, 1)}%</span></div>
+                  <div style={styles.statRow}><span>Zelfvoorziening</span><span>{formatNumber(results.scenario3.zelfvoorzieningsgraad, 1)}%</span></div>
                   <div style={{...styles.statRow, color:'#6ee7b7'}}><span>Besparing/jaar</span><span>{formatCurrency(results.scenario3.savingsVsNoBattery)}</span></div>
                   <div style={styles.statRow}><span>Terugverdientijd</span><span>{results.scenario3.paybackYears === Infinity ? '∞' : formatNumber(results.scenario3.paybackYears, 1) + ' jaar'}</span></div>
                   <div style={{...styles.statRow, color:'#fbbf24'}}><span>Extra vs dom</span><span>+{formatCurrency(results.scenario3.savingsVsDumb)}/jaar</span></div>
