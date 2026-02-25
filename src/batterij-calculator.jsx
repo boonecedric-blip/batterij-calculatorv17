@@ -1313,21 +1313,15 @@ export default function BatterijCalculator() {
       const scenario3PVUsed = Math.max(0, scenario1.totalPVKwh - pvInjectieSlim);
       scenario3.zelfconsumptiegraad = scenario1.totalPVKwh > 0 ? (scenario3PVUsed / scenario1.totalPVKwh * 100) : 0;
       
-      // Bereken besparing voor jaar 1 (basisjaar, zonder indexatie effect op besparing)
-      // Dit is de besparing in kWh * basistarief
-      const besparingKwh2 = scenario1.totalAfnameKwh - scenario2.totalAfnameKwh;
-      const besparingKwh3 = scenario1.totalAfnameKwh - scenario3.totalAfnameKwh;
-      
-      // Basisjaar besparing (wat je zou besparen in jaar 1)
-      const basisBesparing2 = besparingKwh2 * afnameTarief + 
-                              (scenario2.totalInjectieKwh - scenario1.totalInjectieKwh) * injectieTarief;
-      const basisBesparing3 = besparingKwh3 * afnameTarief + 
-                              (scenario3.totalInjectieKwh - scenario1.totalInjectieKwh) * injectieTarief;
+      // Huidige besparingen (met indexatie van geselecteerd jaar)
+      const savingsVsNoBattery2 = scenario1.nettoKosten - scenario2.nettoKosten;
+      const savingsVsNoBattery3 = scenario1.nettoKosten - scenario3.nettoKosten;
+      const savingsSmart = scenario2.nettoKosten - scenario3.nettoKosten;
       
       // Bereken terugverdientijd MET indexatie
       // Cumulatieve besparing per jaar tot batterijprijs bereikt is
-      const berekenTerugverdientijdMetIndexatie = (basisBesparing) => {
-        if (basisBesparing <= 0) return Infinity;
+      const berekenTerugverdientijdMetIndexatie = (jaarlijkseBesparing) => {
+        if (jaarlijkseBesparing <= 0) return Infinity;
         
         let cumulatieveBesparing = 0;
         let jaar = 0;
@@ -1335,7 +1329,7 @@ export default function BatterijCalculator() {
         
         while (cumulatieveBesparing < batteryPrice && jaar < maxJaren) {
           // Besparing in dit jaar = basisbesparing * (1 + indexatie)^jaar
-          const besparingDitJaar = basisBesparing * Math.pow(1 + jaarlijkseIndexatie / 100, jaar);
+          const besparingDitJaar = jaarlijkseBesparing * Math.pow(1 + jaarlijkseIndexatie / 100, jaar);
           cumulatieveBesparing += besparingDitJaar;
           jaar++;
         }
@@ -1343,22 +1337,15 @@ export default function BatterijCalculator() {
         if (jaar >= maxJaren) return Infinity;
         
         // Bereken exact moment binnen laatste jaar
-        const besparingLaatsteJaar = basisBesparing * Math.pow(1 + jaarlijkseIndexatie / 100, jaar - 1);
+        const besparingLaatsteJaar = jaarlijkseBesparing * Math.pow(1 + jaarlijkseIndexatie / 100, jaar - 1);
         const overschot = cumulatieveBesparing - batteryPrice;
         const fractieJaar = overschot / besparingLaatsteJaar;
         
         return jaar - fractieJaar;
       };
       
-      const paybackYears2 = berekenTerugverdientijdMetIndexatie(basisBesparing2 > 0 ? basisBesparing2 : 
-                            (scenario1.nettoKosten - scenario2.nettoKosten));
-      const paybackYears3 = berekenTerugverdientijdMetIndexatie(basisBesparing3 > 0 ? basisBesparing3 : 
-                            (scenario1.nettoKosten - scenario3.nettoKosten));
-      
-      // Huidige besparingen (met indexatie van geselecteerd jaar)
-      const savingsVsNoBattery2 = scenario1.nettoKosten - scenario2.nettoKosten;
-      const savingsVsNoBattery3 = scenario1.nettoKosten - scenario3.nettoKosten;
-      const savingsSmart = scenario2.nettoKosten - scenario3.nettoKosten;
+      const paybackYears2 = berekenTerugverdientijdMetIndexatie(savingsVsNoBattery2);
+      const paybackYears3 = berekenTerugverdientijdMetIndexatie(savingsVsNoBattery3);
       
       // Monthly data
       const monthlyData = {};
